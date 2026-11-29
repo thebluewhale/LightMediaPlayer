@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Input;
 using System.Windows.Threading;
 
 namespace LightMediaPlayer;
@@ -9,6 +10,18 @@ public partial class MainWindow
     private WindowMagnet? _magnet;
     private long? _seekTarget;
     private long _seekRequestedAt;
+    private const int VolumeStep = 5;
+    private int _wheelRemainder;
+
+    private void Player_MouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (_closing || !IsActive && Window.GetWindow(VideoOverlay)?.IsActive != true) return;
+        // High-resolution wheels can send several partial deltas for a single notch.
+        var delta = _wheelRemainder + e.Delta;
+        var steps = Math.DivRem(delta, Mouse.MouseWheelDeltaForOneLine, out _wheelRemainder);
+        if (steps != 0) ChangeVolume(steps * VolumeStep);
+        e.Handled = true;
+    }
 
     private void ShowOsd(string text)
     {

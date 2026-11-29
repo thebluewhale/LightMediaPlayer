@@ -44,6 +44,10 @@ public partial class MainWindow : Window
     {
         _arguments = arguments;
         InitializeComponent();
+        PreviewMouseWheel += Player_MouseWheel;
+        // During playback LibVLC hosts this surface in a separate WPF window.
+        VideoOverlay.PreviewMouseWheel += Player_MouseWheel;
+        Deactivated += (_, _) => _wheelRemainder = 0;
         FullscreenProgress.DataContext = SeekBar;
         StartTitle.DataContext = MediaTitle;
         _startTitleTimer.Tick += (_, _) => HideStartTitle();
@@ -579,7 +583,7 @@ public partial class MainWindow : Window
         else if (key == Key.Space) await TogglePlaybackAsync();
         else if (key == Key.S) await StopPlaybackAsync();
         else if (key == Key.Left || key == Key.Right) SeekByKey(key == Key.Right ? 1 : -1, ctrl, shift);
-        else if (key == Key.Up || key == Key.Down) ChangeVolume(key == Key.Up ? 5 : -5);
+        else if (key == Key.Up || key == Key.Down) ChangeVolume(key == Key.Up ? VolumeStep : -VolumeStep);
         else if (key == Key.M) ToggleMute();
         else if (key == Key.V) ToggleSubtitles();
         else if (key == Key.Home) SeekTo(0);

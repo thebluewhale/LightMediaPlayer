@@ -2,6 +2,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -19,6 +20,12 @@ public partial class MainWindow
         var passed = true;
         void Check(string name, bool ok, object? details = null)
         { checks.Add(new { name, passed = ok, details }); passed &= ok; AppLog.Write($"CHECK {name}: {ok}"); }
+        static bool Wheel(UIElement target, int delta)
+        {
+            var input = new MouseWheelEventArgs(Mouse.PrimaryDevice, Environment.TickCount, delta) { RoutedEvent = Mouse.PreviewMouseWheelEvent };
+            target.RaiseEvent(input);
+            return input.Handled;
+        }
         var hwnd = new WindowInteropHelper(this).Handle;
         var source = HwndSource.FromHwnd(hwnd);
         var hiddenTransitions = 0;
@@ -75,6 +82,22 @@ public partial class MainWindow
             Check("start_title_outlasts_volume_message", StartTitleBubble.IsVisible && !OsdBubble.IsVisible);
             await Task.Delay(800);
             Check("start_title_expires", !StartTitleBubble.IsVisible);
+            Activate();
+            VolumeBar.Value = 50;
+            var handledWheel = Wheel(VideoOverlay, 120);
+            for (var i = 0; i < 20 && _player?.Volume != 55; i++) await Task.Delay(50);
+            Check("wheel_over_video_raises_volume_once", handledWheel && VolumeBar.Value == 55 &&
+                _player?.Volume == 55 && OsdText.Text == "55%", new { handledWheel, slider = VolumeBar.Value, native = _player?.Volume, osd = OsdText.Text });
+            Check("wheel_partial_deltas_on_controls", Wheel(ControlBar, -60) && VolumeBar.Value == 55 &&
+                Wheel(ControlBar, -60) && VolumeBar.Value == 50 && OsdText.Text == "50%");
+            var focusWindow = new Window { Owner = this, ShowInTaskbar = false, Width = 120, Height = 80 };
+            try
+            {
+                focusWindow.Show();
+                focusWindow.Activate();
+                Check("inactive_player_ignores_wheel", focusWindow.IsActive && !Wheel(VideoOverlay, 120) && VolumeBar.Value == 50);
+            }
+            finally { focusWindow.Close(); }
             Check("first_playback_attaches_video_host", _player?.Hwnd is nint output && output != 0 &&
                 ResizeProbeNative.IsChild(hwnd, output) && Window.GetWindow(VideoOverlay)?.Owner == this);
             WindowState = WindowState.Normal;
@@ -176,6 +199,8 @@ public partial class MainWindow
             await Task.Delay(250);
             Check("fullscreen_progress_visible_before_seek", FullscreenProgress.IsVisible && FullscreenProgress.Value > 0 &&
                 FullscreenProgress.ActualHeight == 5 && FullscreenProgress.Opacity == 0.75 && !FullscreenProgress.IsHitTestVisible);
+            Activate();
+            Check("fullscreen_wheel_multiple_notches", Wheel(VideoOverlay, -240) && VolumeBar.Value == 40 && OsdText.Text == "40%");
             SlideFullscreenBar(ControlsSlide, true, ControlsEdge.ActualHeight);
             Check("fullscreen_progress_hidden_as_controls_enter", !FullscreenProgress.IsVisible);
             await Task.Delay(250);

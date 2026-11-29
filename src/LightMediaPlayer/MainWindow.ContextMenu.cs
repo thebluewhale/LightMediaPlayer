@@ -42,9 +42,9 @@ public partial class MainWindow
         var mute = new MenuItem { Header = "음소거", InputGestureText = "M", IsCheckable = true, IsChecked = _muted };
         mute.Click += (_, _) => ToggleMute();
         var volumeUp = new MenuItem { Header = "음량 높이기", InputGestureText = "↑", IsEnabled = VolumeBar.Value < 100 };
-        volumeUp.Click += (_, _) => ChangeVolume(5);
+        volumeUp.Click += (_, _) => ChangeVolume(VolumeStep);
         var volumeDown = new MenuItem { Header = "음량 낮추기", InputGestureText = "↓", IsEnabled = VolumeBar.Value > 0 };
-        volumeDown.Click += (_, _) => ChangeVolume(-5);
+        volumeDown.Click += (_, _) => ChangeVolume(-VolumeStep);
         var audioTracks = CreateAudioTrackMenu(delayed: true);
         sound.Items.Add(mute); sound.Items.Add(volumeUp); sound.Items.Add(volumeDown); sound.Items.Add(audioTracks);
         menu.Items.Add(sound);

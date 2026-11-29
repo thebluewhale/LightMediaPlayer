@@ -6,7 +6,7 @@ Windows x64용 동영상·음악 플레이어 POC. C# / WPF / .NET 10 / LibVLCSh
 
 [GitHub Releases](https://github.com/thebluewhale/LightMediaPlayer/releases)에서 받습니다.
 
-- `LightMediaPlayer-Portable-0.3.15.exe`: 설치 없이 실행하는 단일 EXE. .NET이나 VLC를 따로 설치할 필요가 없습니다.
+- `LightMediaPlayer-Portable-0.3.16.exe`: 설치 없이 실행하는 단일 EXE. .NET이나 VLC를 따로 설치할 필요가 없습니다.
 - `LightMediaPlayer-Setup.exe`는 관리자 권한으로 모든 사용자용 플레이어를 설치합니다. 기본 설치 폴더는 `C:\Program Files (x86)\LightMediaPlayer`입니다.
 - `SHA256SUMS.txt`: 배포 파일의 SHA-256 체크섬.
 
@@ -76,6 +76,7 @@ AppData에 설치된 기존 사용자용 설치본은 **설정 → 앱 → 설�
 | Ctrl + ← / → | 설정한 시간 뒤 / 앞 (기본 60초) |
 | Shift + ← / → | 설정한 시간 뒤 / 앞 (기본 300초) |
 | ↑ / ↓ | 음량 5% 조절 |
+| 마우스 휠 위 / 아래 | 활성 플레이어 창에서 한 칸당 음량 5% 높이기 / 낮추기 |
 | M | 음소거 |
 | Enter / Alt+Enter / F11 / 영상 더블클릭 | 전체화면 ↔ 이전 창 크기 |
 | Esc | 전체화면에서 이전 창 크기로 복원한 뒤 최소화 |
