@@ -25,6 +25,9 @@ public partial class MainWindow : Window
     private LibVLC? _vlc;
     private VlcPlayer? _player;
     private Media? _media;
+    private TransportStreamIndex? _tsIndex;
+    private CancellationTokenSource? _indexScan;
+    private bool _usingAvformat;
     private LibVLCSharp.WPF.VideoView? _videoView;
     private string _aspectRatio = string.Empty;
     private string? _path;
@@ -140,7 +143,7 @@ public partial class MainWindow : Window
         Dispatcher.BeginInvoke(() => { if (!_closing && generation == _generation) action(); });
     }
 
-    private async Task OpenPathAsync(string input, bool software = false, long resume = 0, bool pause = false, bool retainSubtitle = false, PlaylistEntry? entry = null)
+    private async Task OpenPathAsync(string input, bool software = false, long resume = 0, bool pause = false, bool retainSubtitle = false, PlaylistEntry? entry = null, bool defaultDemux = false)
     {
         if (!_ready || _closing) return;
         string path;
@@ -202,6 +205,8 @@ public partial class MainWindow : Window
             EmptyDetail.Text = Path.GetFileName(path);
             EmptyOpenButton.Visibility = Visibility.Collapsed;
             _media = new Media(_vlc!, path, FromType.FromPath);
+            _usingAvformat = !defaultDemux && TransportStreamIndex.Supports(path);
+            if (_usingAvformat) _media.AddOption(":demux=avformat");
             _media.AddOption(software ? ":avcodec-hw=none" : ":avcodec-hw=any");
             _media.AddOption(":sub-autodetect-file");
             var subtitle = _externalSubtitle ?? MediaFiles.FindSubtitle(path);
@@ -247,6 +252,7 @@ public partial class MainWindow : Window
             current.AspectRatio = _aspectRatio;
             if (_videoFilter != NoFilter) ApplyVideoFilter(current);
             if (!current.Play(_media)) HandlePlaybackError(generation);
+            else if (_usingAvformat) _ = BuildTransportIndexAsync(path);
             UpdateButtons();
             AppLog.Write("OPEN " + path);
         }
@@ -267,15 +273,31 @@ public partial class MainWindow : Window
     }
 
     private int _fallbackGeneration = -1;
+    private async Task BuildTransportIndexAsync(string path)
+    {
+        using var scan = new CancellationTokenSource();
+        _indexScan = scan;
+        try
+        {
+            var index = await Task.Run(() => TransportStreamIndex.Read(path, scan.Token));
+            if (!scan.IsCancellationRequested) _tsIndex = index;
+        }
+        catch (OperationCanceledException) when (scan.IsCancellationRequested) { }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        { AppLog.Write("TS seek index unavailable: " + ex.Message); }
+        finally { if (_indexScan == scan) _indexScan = null; }
+    }
+
     private async void HandlePlaybackError(int generation)
     {
         if (_closing || generation != _generation || _fallbackGeneration == generation) return;
         _fallbackGeneration = generation;
-        if (!_software && _path != null)
+        if ((_usingAvformat || !_software) && _path != null)
         {
-            var resume = Math.Max(0, _player?.Time ?? 0);
-            SetStatus("재생 오류 · 소프트웨어 디코딩으로 다시 시도합니다");
-            await OpenPathAsync(_path, true, resume, retainSubtitle: true);
+            var resume = Math.Max(_pendingResume, _player?.Time ?? 0);
+            SetStatus(_usingAvformat ? "기본 입력 모듈로 다시 시도합니다" : "재생 오류 · 소프트웨어 디코딩으로 다시 시도합니다");
+            await OpenPathAsync(_path, _software || !_usingAvformat, resume, _pendingPause || _player?.State == VLCState.Paused,
+                retainSubtitle: true, defaultDemux: true);
         }
         else
         {
@@ -288,6 +310,8 @@ public partial class MainWindow : Window
 
     private async Task ReleasePlayerAsync()
     {
+        _indexScan?.Cancel();
+        _tsIndex = null;
         HideStartTitle();
         _startTitleShown = false;
         if (_videoView != null) _videoView.MediaPlayer = null;
@@ -405,6 +429,7 @@ public partial class MainWindow : Window
             var before = EffectiveSeekTime();
             var duration = _player.Length;
             var target = Math.Clamp(position, 0, Math.Max(0, duration - 1));
+            target = _tsIndex?.SeekTime(target, before, duration) ?? target;
             _player.Time = target;
             _seekTarget = target;
             _seekRequestedAt = Environment.TickCount64;

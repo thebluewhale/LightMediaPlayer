@@ -45,6 +45,31 @@ public partial class MainWindow
         try
         {
             await OpenPathAsync(file);
+            if (_arguments.Contains("--ts-seek-only"))
+            {
+                // Use a TS with two-second GOPs and at least 70 seconds of video.
+                Check("ts_fast_input_and_index", await Until(() => _usingAvformat && _tsIndex != null && _player?.IsSeekable == true && _media!.Statistics.DisplayedPictures > 0));
+                foreach (var (request, expected) in new[] { (65000, 66000), (10300, 10000), (65000, 66000) })
+                {
+                    var pictures = _media!.Statistics.DisplayedPictures;
+                    var started = Environment.TickCount64;
+                    SeekTo(request);
+                    Check("indexed_seek_target", _seekTarget == expected, new { request, expected, actual = _seekTarget });
+                    var resumed = await Until(() => _player!.Time >= expected && _player.Time < expected + 2500
+                        && _media.Statistics.DisplayedPictures >= pictures + 3);
+                    Check("clock_and_video_resume", resumed, new { elapsedMs = Environment.TickCount64 - started, clockMs = _player!.Time });
+                }
+                SeekTo(10000);
+                _settings.SeekSeconds = 1;
+                SeekByKey(-1, false, false);
+                Check("one_second_reverse_step_advances", _seekTarget is >= 8000 and <= 9000, _seekTarget);
+                SeekByKey(1, false, false);
+                Check("one_second_forward_step_advances", _seekTarget == 10000, _seekTarget);
+                Check("audio_decoded", _media!.Statistics.DecodedAudio > 0);
+                await StopPlaybackAsync();
+                Check("index_released_on_stop", _tsIndex == null && _player == null);
+                return;
+            }
             Check("initial_playlist_contains_only_opened_file", _queue.Count == 1 && _queue[0].Path == Path.GetFullPath(file));
             var initialGeneration = _generation;
             await MoveFileAsync(1);
@@ -221,8 +246,11 @@ public partial class MainWindow
             }
         }
         catch (Exception ex) { failed = true; checks.Add(new { name = "exception", passed = false, details = ex.ToString() }); }
-        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(report))!);
-        await File.WriteAllTextAsync(report, JsonSerializer.Serialize(new { processId = Environment.ProcessId, passed = !failed, checks }, new JsonSerializerOptions { WriteIndented = true }));
-        Close();
+        finally
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(report))!);
+            await File.WriteAllTextAsync(report, JsonSerializer.Serialize(new { processId = Environment.ProcessId, passed = !failed, checks }, new JsonSerializerOptions { WriteIndented = true }));
+            Close();
+        }
     }
 }
